@@ -1,0 +1,23 @@
+{
+  "api": "https://bb.packtasmall.fr/api/v1/killboards",
+  "contact": "",
+  "players": ["Xogheze", "npx", "PacoDenboW", "Sgto. RuNNeR", "Voytodopao"],
+  "collect": {
+    "battles_per_run": 200,
+    "seconds_between_requests": 1.0,
+    "top_players_per_run": 10,
+    "random_pages_per_run": 8,
+    "keep_days": 21
+  },
+  "train": {
+    "max_battles": 12000,
+    "min_battles": 1500,
+    "model_versions": 60
+  },
+  "site": {
+    "timezone": "Europe/Madrid",
+    "strong_elo": 1500,
+    "min_battles_for_player_page": 5,
+    "max_player_pages": 1500
+  }
+}

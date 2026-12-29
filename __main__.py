@@ -1,0 +1,68 @@
+"""python -m muster collect | build   (see README.md)"""
+import argparse, json, pathlib, sys, time
+from .store import Store
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def build(cfg, db, state, out, now=None, log=print):
+    from . import model, scout, site
+    now, state = now or time.time(), pathlib.Path(state)
+    state.mkdir(parents=True, exist_ok=True)
+    st = Store(db)
+    battles = list(st.battles())
+    st.close()
+    D = model.Data(battles[-cfg["train"]["max_battles"]:])
+    f = state / "model.json"
+    old = json.loads(f.read_text()) if f.exists() else None
+    live = old["live"] if old else dict(n=0, hit=0)
+    if old:  # grade yesterday's model on battles it had not seen, before anything is retrained
+        after = [b for b in battles if b["at"] > old["central"]["to"]]
+        g = model.grade(old["central"], model.Data(after)) if after else dict(n=0)
+        if g["n"]:
+            live = dict(n=live["n"] + g["n"], hit=live["hit"] + round(g["acc"] * g["n"]))
+            log(f"live check: {g['acc']:.3f} of {g['n']} new battles called right")
+    M = model.Model(D, cfg["train"]["model_versions"])
+    checks = M.check()
+    why = model.problem(checks, old and old["check"], len(D.dec), cfg["train"]["min_battles"])
+    log("check:", {k: (v["n"], round(v["acc"], 3)) for k, v in checks.items()})
+    if why and not old:
+        raise SystemExit(f"cannot build the first model: {why}")
+    if why:
+        log(f"KEEPING THE PREVIOUS MODEL: {why}")
+        engine, sc, checks, trained = old["engine"], old["scout"], old["check"], old["trained"]
+        old.update(live=live, built=int(now))
+        old["central"]["to"] = max(b["at"] for b in battles)  # already graded up to here
+        f.write_text(json.dumps(old))
+    else:
+        M.train()
+        engine, trained = M.export(skip=set(cfg["players"])), int(now)
+        sc = scout.scout(M, cfg, max(b["at"] for b in battles), log)
+        f.write_text(json.dumps(dict(built=int(now), engine=engine, scout=sc, check=checks, trained=trained, live=live, central=M.central())))
+    site.write(cfg, ROOT, out, battles, D, engine, checks, sc, live, trained, now, json.loads((ROOT / "seed" / "cards.json").read_text()), log)
+    return why
+
+
+def main():
+    a = argparse.ArgumentParser(prog="muster")
+    a.add_argument("job", choices=["collect", "build", "seed"])
+    a.add_argument("--db", default="state/muster.db")
+    a.add_argument("--state", default="state")
+    a.add_argument("--out", default="dist")
+    a = a.parse_args()
+    cfg = json.loads((ROOT / "config.json").read_text())
+    pathlib.Path(a.db).parent.mkdir(parents=True, exist_ok=True)
+    if a.job == "seed" or not pathlib.Path(a.db).exists():
+        from .seed import load
+        load(ROOT / "seed" / "battles.json.gz", a.db)
+    if a.job == "collect":
+        from .collect import collect
+        r = collect(cfg, a.db)
+        if r["stopped"] and not r["new"]:
+            sys.exit(1)
+    if a.job == "build":
+        build(cfg, a.db, a.state, a.out)
+
+
+if __name__ == "__main__":
+    main()
