@@ -1,5 +1,5 @@
 """python -m muster collect | build   (see README.md)"""
-import argparse, json, pathlib, sys, time
+import argparse, json, pathlib, time
 from .store import Store
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -58,8 +58,8 @@ def main():
     if a.job == "collect":
         from .collect import collect
         r = collect(cfg, a.db)
-        if r["stopped"] and not r["new"]:
-            sys.exit(1)
+        if r["stopped"]:  # the site can still be built from the battles already stored
+            print(f"::warning::Collecting stopped early: {r['stopped']}")
     if a.job == "build":
         build(cfg, a.db, a.state, a.out)
         from .engine import refresh

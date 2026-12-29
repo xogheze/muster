@@ -3,7 +3,7 @@
 The game plays far more battles than Muster needs, so this never tries to copy them all. Each run takes the
 latest battles of the players Muster follows, some from the top of the ladder, and a random sample of the rest,
 up to a fixed budget, one request at a time. It only ever sends GET requests."""
-import json, random, re, time, unicodedata, urllib.error, urllib.parse, urllib.request
+import http.client, json, random, re, time, unicodedata, urllib.error, urllib.parse, urllib.request
 from .store import Store
 
 
@@ -69,7 +69,7 @@ class Api:
                 if e.code == 429:
                     raise Stop("the battleboard asked us to slow down (429)")
                 err = f"HTTP {e.code}"
-            except (urllib.error.URLError, TimeoutError, ValueError) as e:
+            except (OSError, http.client.HTTPException, ValueError) as e:  # refused, cut off half way, too slow or not JSON
                 err = str(e)
             self.sleep(5 * (attempt + 1))
         raise Stop(f"no usable answer after three tries: {err}")
