@@ -205,6 +205,9 @@ def write(cfg, root, out, battles, D, engine, checks, sc, live, trained, now, se
     data = dict(names={**known, **{w: pretty(w, known) for w in ws}}, ft={STY[s]: engine["k"][s] for s in "cb"}, tab=tables(battles), out=outs, cards="\n".join(cards), squad={})
     (out / "data.js").write_text(f"const DATA={js(data)};\nconst LIVE={js(LIVE)};\nconst SCOUT={js(sc)};\nconst STARTERS={{}};\nconst HIST={{}};\n")
     (out / "engine-data.js").write_text(f"const ENG={js(engine)};\n")
+    # Complete teams met in real battles, without the names of the players or of their cards.
+    battle = {"brawl_edge": 1.1, "ambience": 52, **cfg.get("battle", {})}
+    (out / "rivals.json").write_text(js({**json.loads((root / "web" / "rivals.json").read_text()), "brawlEdge": battle["brawl_edge"], "ambience": battle["ambience"]}))
     v = str(int(now))
     page = (out / "index.html").read_text()
     if counter:  # the browser may ask this one address for an invisible image, and still runs no code but ours

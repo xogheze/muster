@@ -62,6 +62,8 @@ def main():
             sys.exit(1)
     if a.job == "build":
         build(cfg, a.db, a.state, a.out)
+        from .engine import refresh
+        refresh(a.out)
 
 
 if __name__ == "__main__":
