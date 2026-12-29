@@ -14,7 +14,7 @@ async function test(teams,share,rounds,tick){stop();const me=run;await rivals();
  let live=teams.map((t,i)=>({...t,i,c:[0,0],b:[0,0],bad:0})),k=0,done=0,lost=0;const all=live;
  let left=0;{let n=live.length;for(const [m,q] of rounds){left+=n*m;n=Math.min(n,q)}}
  for(const [m,keep] of rounds){const jobs=[];for(let j=0;j<m;j++){const s=k+j,o=(s%10)<Math.round(10*Math.min(.8,Math.max(.2,share)))?'c':'b',P=R[o],b=P[(s*7)%P.length];for(const t of live)jobs.push({t,o,b,s})}k+=m;let q=0;
-  await Promise.all(W.map(async w=>{while(q<jobs.length&&run===me){const {t,o,b,s}=jobs[q++];const r=await ask(w,{a:{st:t.st,cards:t.cards,gear:t.gear,ambience:R.ambience},b:[o,...b],seed:'m'+s,flip:s%2===1});if(run!==me||!r)return;if(r.why==='load')lost++;if(lost>2){stop();return}if(r.r===null)t.bad++;else{t[o][0]+=r.r;t[o][1]++}tick?.(++done/left)}}));
+  await Promise.all(W.map(async w=>{while(q<jobs.length&&run===me){const {t,o,b,s}=jobs[q++];const r=await ask(w,{a:{st:t.st,cards:t.cards,gear:t.gear,ambience:t.ambience},b:[o,...b],seed:'m'+s,flip:s%2===1});if(run!==me||!r)return;if(r.why==='load')lost++;if(lost>2){stop();return}if(r.r===null)t.bad++;else{t[o][0]+=r.r;t[o][1]++}tick?.(++done/left)}}));
   if(lost>2)throw Error('load');if(run!==me)return null;
   live=live.filter(t=>t.bad<=m/4).map(t=>({t,s:score(t,share).p})).sort((x,y)=>y.s-x.s).map(x=>x.t);const kept=live.slice(0,keep),now=live.find(t=>t.keep);if(now&&!kept.includes(now))kept.push(now);live=kept}
  W.forEach(w=>w.terminate());W=[];return live.map(t=>({i:t.i,...score(t,share)}))}
@@ -22,3 +22,11 @@ return{test,stop,rivals}})();
 // Gear worth changing, and only where 11,000 simulated battles between complete real teams showed a clear gain. The rest stays as the game sets it.
 const PIECE={SELF_CLEANSE:'Mercenary Hood',CASTBUBBLE:'Robe of Purity',PASSIVE_CAPE_MARTLOCK:'Martlock Cape',LIFESAVIOR:'Cleric Robe',SUMMONER_CD_REDUCTION:'Assassin Hood'};
 const GEAR={c:{longbow:{head:'SELF_CLEANSE',chest:'CASTBUBBLE',cape:'PASSIVE_CAPE_MARTLOCK'}},b:{wildstaff:{chest:'LIFESAVIOR'},enigmatic:{head:'SUMMONER_CD_REDUCTION'},heavy_mace:{cape:'PASSIVE_CAPE_MARTLOCK'}}};
+// Ambience: 50 for a full clap team, 60 for brawl, plus what the links between its cards add or take away. The better one attacks first.
+// Checked on 127 real teams: a point predicted here was worth 0.96 real ones, but the game also has links this list does not know.
+const AMBIENCE=(()=>{const nm=n=>n.toLowerCase().replace(/[^a-z0-9]/g,''),D=LINKS.map(t=>({...t,p:new Set(t.p),tag:t.tag&&new Set(t.tag),ct:t.ct&&new Set(t.ct)}));
+return(st,names)=>{const T=names.map(nm),has=new Set(T),out=[];for(const t of D){const on=T.map((n,i)=>t.p.has(n)?i:-1).filter(i=>i>=0);
+ if(t.min&&on.length<t.min)continue;if(t.keys.length&&!(t.any?t.keys.some(k=>has.has(k)):t.keys.every(k=>has.has(k))))continue;if(t.tag&&!T.some(n=>t.tag.has(n)))continue;
+ const n=t.c==='once'?1:Math.min(t.max,t.c==='per-tag'?T.filter(x=>t.ct.has(x)).length:on.length);if(!n)continue;
+ const k=on.length||1,each=t.i*n/k,step=t.up?each<2?3:each<3?6:9:each<3?3:6;out.push([(t.up?1:-1)*step*Math.min(k,3),on.length?on:T.map((x,i)=>t.keys.includes(x)?i:-1).filter(i=>i>=0)])}
+ return{v:Math.max(0,Math.min(100,(st[0]==='b'?60:50)+out.reduce((a,x)=>a+x[0],0))),out}}})();
