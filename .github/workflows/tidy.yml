@@ -1,0 +1,35 @@
+name: Tidy folders
+on:
+  push:
+    paths: [.github/workflows/tidy.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  tidy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          set -euo pipefail
+          git clone -q "https://x-access-token:$GH_TOKEN@github.com/$REPO.git" r
+          cd r
+          put() { d=$1; shift; mkdir -p "$d"; for f in "$@"; do if [ -f "$f" ]; then git mv "$f" "$d/"; fi; done; }
+          put muster __init__.py __main__.py collect.py model.py scout.py seed.py site.py store.py
+          put seed battles.json.gz cards.json names.json
+          put seed/collections npx-*.txt pacodenbow-*.txt sgto-*.txt voytodopao-*.txt xogheze-*.txt
+          put tests test_muster.py
+          put web app.js engine.js icon.svg index.html
+          put web/fonts *.woff2 LICENSE-*.txt
+          put .github dependabot.yml
+          if [ -f download ]; then git mv download .gitignore; fi
+          if [ -f test.yml ]; then git rm -q test.yml; fi
+          if ! git diff --cached --quiet; then
+            git -c user.name=muster -c user.email=muster@users.noreply.github.com commit -qm "Put files in their folders"
+            git push -q origin HEAD
+          fi
+          gh workflow run update.yml -R "$REPO"
