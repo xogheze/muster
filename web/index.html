@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Muster: Pack Ta Small team builder</title>
@@ -176,9 +176,10 @@ select,input[type=search],.f input,textarea{height:44px;font-size:16px;border:1p
 
 <section class="band" id="method"><div class="in"><h2>How Muster works</h2><p>It builds thousands of teams from your cards, plays the best ones against real teams near your ELO, and shows you the winner.</p>
 <details><summary>How does it find my team?</summary><p>The model learned from <span id="md"></span> decided battles and is retrained every day. It looks at each weapon, how many copies there are, the formation and the average card rating. Each finalist team is then played against up to <span id="mp"></span> real lineups from your ELO range with <span id="mv"></span> versions of the model, each trained with a different weight on every player. A setup that only a few people win with changes a lot from one version to the next, so it scores low. The engine ranks teams by the low end of their range, not by the best guess, and it only recommends leaving a proven team when at least 80% of the versions agree and the gain is two points or more.</p></details>
+<details><summary>What is the battle test?</summary><p>It plays your finalists in your browser with the combat engine of Pack Ta Small, used with its creator's permission. Each team meets the same rivals: 123 complete teams from real battles, with their real stats, stars, gear and ambience.</p><p>On 129 real battles with every detail known, it scored the battle that was won above the one that was lost 67% of the time. A coin would do it 50%. With only weapons and ratings it does little better than a coin, so import your cards with the addon to give it your exact stats.</p><p>It does not have the battle maps, and without their obstacles brawl wins too often. Muster corrects for that using real results. Trust which team is better more than the exact number.</p></details>
 <details><summary>How accurate is it?</summary><p><span id="ml"></span> <span id="mh"></span></p><div class="scroll"><table style="margin-top:16px" id="mc"><thead><tr><th>Matchup</th><th class="n">Battles</th><th class="n">Calls right</th><th>What that means</th></tr></thead><tbody>
 </tbody></table></div><p>Every call above is on battles between players the model had never seen, so it measures what the engine can do for someone new.</p><p>The test that matters most, run in December 2026: when a player the model had never seen switched between lineups, the ones the engine preferred won 8.5 points more often than that player's other ones (between 5 and 13 with 95% confidence, 112 players). Against brawl the gap was 17 points. Against clap it was 4, too small to be sure it is real, so the engine halves everything it learned from clap mirrors.</p><p>ELO matchmaking pulls everyone towards 50%, so small gaps mean little. Setups were also compared many at a time, which makes a few lucky ones look great. Treat anything under 100 battles or 10 players as a lead to test.</p></details>
-<details><summary>What does it not see?</summary><p>It does not see ambience, passives, collective stars or positioning. The best of thousands of setups also tends to look a bit better than it is, so trust the comparison with your last team more than the exact percentage.</p><p>One rule of the game matters as much as any weapon: once your caller dies, you lose if you do not get a kill in time.</p></details>
+<details><summary>What does it not see?</summary><p>The first estimate does not see ambience, passives, collective stars or positioning. The battle test sees some of that. The best of thousands of setups also tends to look a bit better than it is, so trust the comparison with your last team more than the exact percentage.</p><p>One rule of the game matters as much as any weapon: once your caller dies, you lose if you do not get a kill in time.</p></details>
 <details><summary>Do my own results count?</summary><p>Your own record counts, but only a little. In the data, how a lineup had done for a player so far hardly predicted the next battle, so 20 good or bad games move the estimate by a few points at most.</p></details>
 <details><summary>How are my cards rated?</summary><p>Outside its own two weapons a card is rated from its aptitude for the role, the way the game does it. The battles only show the cards you have played, and some aptitudes are unknown. Those cards are only used with weapons they have been seen with.</p></details>
 <details><summary>HOJ or Golem?</summary><p>The engine keeps the caller weapon you have played most. HOJ and Golem trade places depending on the opponent, and the data could not say which was better overall in December 2026.</p></details>
@@ -210,12 +211,14 @@ select,input[type=search],.f input,textarea,.mod input,.el input{background:#1f1
 @media(max-width:899px){.side{border-bottom-color:var(--line)}.brand .mk{width:26px;height:31px}.brand .wm{height:31px}.side nav{background:#1f1629;border-color:var(--line)}.side nav button[aria-current]{background:none}.sub{gap:20px}}
 @media(max-width:700px){.hb{justify-content:center}.troop{flex-basis:100%}.rank{gap:4px}.sh{flex-basis:35px;width:35px}.mine .btn{width:100%}.hero h1{max-width:7.5em}.fr{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:no-preference){.t3 button,.who .btn{transition:border-color .15s}}
+.bt{border:1px solid var(--gold);border-radius:8px;padding:14px 16px;margin:14px 0;background:#2a1f36}.bt h4{font:700 21px/1.1 var(--hd);margin:0 0 4px}.bt p{margin:4px 0 10px}.bt .bar{margin:10px 0}.bt .btn{margin:12px 8px 0 0}.gr{list-style:none;padding:0;margin:8px 0}.gr li{padding:8px 0;border-top:1px solid #54436a}.gr small{display:block}
 *{font-variant-numeric:lining-nums tabular-nums!important}.hero h1{max-width:8em}@media(max-width:700px){.hero p{max-width:26ch}}
 </style>
 <datalist id="pl"></datalist></main></div>
 <script src="data.js"></script>
 <script src="engine-data.js"></script>
 <script src="engine.js"></script>
+<script src="battle.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
