@@ -196,7 +196,10 @@ def write(cfg, root, out, battles, D, engine, checks, sc, live, trained, now, se
         index.append([p, slug(p)])
         (out / "p" / (slug(p) + ".json")).write_text(js(h))
     last = dt.datetime.fromtimestamp(max(b["at"] for b in battles), tz)
-    LIVE = dict(battles=len(battles), decided=len(D.dec), players=len(by), to=f"{last.day} {last:%b %Y}, {last:%H:%M}", check=checks, live=live, trained=trained,
+    counter = cfg["site"].get("counter") or ""
+    if counter and not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,48}[a-z0-9]", counter):
+        raise ValueError("site.counter must be the GoatCounter code alone, such as my-site")
+    LIVE = dict(counter=counter, battles=len(battles), decided=len(D.dec), players=len(by), to=f"{last.day} {last:%b %Y}, {last:%H:%M}", check=checks, live=live, trained=trained,
                 index=index, bands=len(engine["bands"]), nd=engine["nd"], pool=max(sum(len(p[s].split(";")) for s in "cb") for p in engine["pool"]), **shapes(D))
     ws = {k.split(":")[1] for s in "cb" for k in engine["k"][s]} | {w for s in "cb" for w in weapon_role[s]}
     data = dict(names={**known, **{w: pretty(w, known) for w in ws}}, ft={STY[s]: engine["k"][s] for s in "cb"}, tab=tables(battles), out=outs, cards="\n".join(cards), squad={})
@@ -204,6 +207,11 @@ def write(cfg, root, out, battles, D, engine, checks, sc, live, trained, now, se
     (out / "engine-data.js").write_text(f"const ENG={js(engine)};\n")
     v = str(int(now))
     page = (out / "index.html").read_text()
+    if counter:  # the browser may ask this one address for an invisible image, and still runs no code but ours
+        rule = "img-src 'self' data:"
+        if page.count(rule) != 1:
+            raise ValueError("the image rule of the page has changed")
+        page = page.replace(rule, f"{rule} https://{counter}.goatcounter.com/count")
     (out / "index.html").write_text(re.sub(r'(src="[a-z-]+\.js)"', rf'\1?v={v}"', page))
     (out / ".nojekyll").write_text("")
     log(f"site: {len(battles)} battles, {len(index)} players, data {(out / 'data.js').stat().st_size // 1024} KB")
