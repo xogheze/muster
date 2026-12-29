@@ -165,6 +165,21 @@ def shapes(D):
     return dict(hr={"c": ok(H)}, ar=ok(A), cr=ok(C), nowitch=[w0[0] + w0[2], w0[1] + w0[3]], six=[d6[0] + d6[2], d6[1] + d6[3]])
 
 
+def links(engine_data):
+    """Who gets along with whom, from the game's own data: the links that raise or lower a team's ambience."""
+    norm = lambda n: re.sub(r"[^a-z0-9]", "", str(n).lower())
+    tags = json.loads(json.loads(engine_data)["tags.json"])["tags"]
+    keep = {(t["kind"], t["name"]): sorted({norm(p) for p in t["players"]}) for t in tags}
+    out = []
+    for t in tags:
+        g, c, who = t["gate"], t["proc"], lambda o: keep.get((o.get("tagKind"), o.get("tag")), [])
+        if g["type"] not in ("count", "players", "players-and-tag", "count-and-players", "count-and-tag") or c["type"] not in ("once", "per-carrier", "per-tag", "flip") or not float(t["impact"]):
+            continue
+        out.append(dict(up=t["kind"] == "buff", i=abs(float(t["impact"])), p=keep[(t["kind"], t["name"])], min=int(g.get("min") or 0), keys=[norm(k) for k in g.get("keys", [])], any=g.get("mode") == "any",
+                        tag=who(g) if g["type"].endswith("-and-tag") else None, c=c["type"], max=int(c.get("max") or 5), ct=who(c) if c["type"] == "per-tag" else None))
+    return f"const LINKS={js(out)};\n"
+
+
 def write(cfg, root, out, battles, D, engine, checks, sc, live, trained, now, seed_cards, log=print):
     root, out = pathlib.Path(root), pathlib.Path(out)
     if out.exists():
@@ -206,8 +221,9 @@ def write(cfg, root, out, battles, D, engine, checks, sc, live, trained, now, se
     (out / "data.js").write_text(f"const DATA={js(data)};\nconst LIVE={js(LIVE)};\nconst SCOUT={js(sc)};\nconst STARTERS={{}};\nconst HIST={{}};\n")
     (out / "engine-data.js").write_text(f"const ENG={js(engine)};\n")
     # Complete teams met in real battles, without the names of the players or of their cards.
-    battle = {"brawl_edge": 1.1, "ambience": 52, **cfg.get("battle", {})}
-    (out / "rivals.json").write_text(js({**json.loads((root / "web" / "rivals.json").read_text()), "brawlEdge": battle["brawl_edge"], "ambience": battle["ambience"]}))
+    (out / "links.js").write_text(links((root / "web" / "battle-data.json").read_bytes()))
+    battle = {"brawl_edge": 1.1, **cfg.get("battle", {})}
+    (out / "rivals.json").write_text(js({**json.loads((root / "web" / "rivals.json").read_text()), "brawlEdge": battle["brawl_edge"]}))
     v = str(int(now))
     page = (out / "index.html").read_text()
     if counter:  # the browser may ask this one address for an invisible image, and still runs no code but ours

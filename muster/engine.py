@@ -84,11 +84,14 @@ def refresh(out, get=get, pause=1.0, log=print):
         inspect(w)
         if not {"weapons.json", "balance.json", "spells.json"} <= set(json.loads(d)):
             raise ValueError("the engine data has changed shape")
+        from .site import links
+        friends = links(d)
     except Exception as e:
         log(f"engine: keeping the stored copy ({type(e).__name__}: {e})")
         return False
     same = (out / "battle.wasm").read_bytes() == w and (out / "battle-data.json").read_bytes() == d
     (out / "battle.wasm").write_bytes(w)
     (out / "battle-data.json").write_bytes(d)
+    (out / "links.js").write_text(friends)
     log("engine: " + ("the stored copy is up to date" if same else "updated to the one the game uses today"))
     return not same
