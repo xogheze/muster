@@ -15,6 +15,7 @@
     "model_versions": 60
   },
   "site": {
+    "counter": "xogheze",
     "timezone": "Europe/Madrid",
     "strong_elo": 1500,
     "min_battles_for_player_page": 5,

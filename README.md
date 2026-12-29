@@ -39,8 +39,9 @@ dropped by more than four points. Otherwise the site keeps the previous model an
 
 ## Security
 
-- The site is plain files. There is no server, no account, no password and no payment to attack, and no trackers.
-- The browser is told to run only the four scripts in `web/` and the data files, and to connect to nothing but the site itself.
+- The site is plain files. There is no server, no account, no password and no payment to attack, and no cookies.
+- The browser is told to run only the four scripts in `web/` and the data files, and to connect to
+  nothing but the site itself, plus one image address if the visit counter is on.
 - Everything read from the battleboard is checked before it is stored: names, weapons, numbers, dates and size. Anything
   odd is dropped, and names are always shown as text.
 - The automatic job that reads the internet cannot change the repository. Saving and publishing are separate jobs, each
@@ -65,6 +66,18 @@ fake battleboard and never touch the real one.
 Everything is in `config.json`: the players to follow closely, how much to collect, how long to keep it and how much
 to train on. `seed/collections/` holds full card lists for players who shared theirs. Everyone else is built from the
 cards seen in their battles.
+
+## Counting visits
+
+`site.counter` in `config.json` holds a GoatCounter code. Muster then counts which screens are opened, how many people get
+a team (`team-shown`) and how many type a name it does not know (`name-not-found`). It loads no script, sets no cookie and
+never sends a player name. Empty the setting to switch it off. Open the site once with `#do-not-count-me` at the end of the
+address to leave your own browser out.
+
+## Browser extension
+
+The extension shows this site in a frame and sends the player's own cards to it. The page only listens to a browser
+extension that frames it, checks every line, and keeps the cards in that browser.
 
 ## Good to know
 
