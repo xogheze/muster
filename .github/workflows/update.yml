@@ -4,7 +4,7 @@ name: Update Muster
 # Nothing is read from the battleboard until the repository variable MUSTER_ENABLED is set to "true".
 on:
   schedule:
-    - cron: "17 * * * *"
+    - cron: "23 * * * *"
   workflow_dispatch:
     inputs:
       rebuild:
