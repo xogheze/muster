@@ -1,10 +1,12 @@
 name: Update Muster
 
-# Every hour: collects a small sample of battles and republishes the site with them. Once a day it also retrains the model.
+# Four times an hour: collects the newest battles of the fifty strongest players and republishes the site. About once an hour
+# it adds a sample of everyone else, and once a day it retrains the model. GitHub starts scheduled runs late and drops many,
+# so asking for four is what makes one arrive.
 # Nothing is read from the battleboard until the repository variable MUSTER_ENABLED is set to "true".
 on:
   schedule:
-    - cron: "23 * * * *"
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
     inputs:
       rebuild:
