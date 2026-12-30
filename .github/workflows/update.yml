@@ -1,6 +1,6 @@
 name: Update Muster
 
-# Collects a small sample of battles every hour, retrains once a day and republishes the site.
+# Every hour: collects a small sample of battles and republishes the site with them. Once a day it also retrains the model.
 # Nothing is read from the battleboard until the repository variable MUSTER_ENABLED is set to "true".
 on:
   schedule:
@@ -26,7 +26,7 @@ jobs:
     permissions:
       contents: read
     outputs:
-      rebuild: ${{ steps.plan.outputs.rebuild }}
+      publish: ${{ steps.site.outcome }}
       packed: ${{ steps.pack.outcome }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -61,7 +61,7 @@ jobs:
         if: vars.MUSTER_ENABLED == 'true'
         run: python -m muster collect
 
-      - name: Decide whether to rebuild
+      - name: Decide whether to retrain
         id: plan
         env:
           MANUAL: ${{ github.event_name == 'workflow_dispatch' && inputs.rebuild }}
@@ -70,12 +70,14 @@ jobs:
           import json, os, pathlib, time
           f = pathlib.Path("state/model.json")
           old = not f.exists() or time.time() - json.loads(f.read_text()).get("built", 0) > 23 * 3600
-          print("rebuild=" + str(old or os.environ["MANUAL"] == "true").lower())
+          print("job=" + ("build" if old or os.environ["MANUAL"] == "true" else "refresh"))
           PY
 
-      - name: Retrain and build the site
-        if: steps.plan.outputs.rebuild == 'true'
-        run: python -m muster build
+      - name: Build the site
+        id: site
+        env:
+          JOB: ${{ steps.plan.outputs.job }}
+        run: python -m muster "$JOB"
 
       - name: Pack battles and model
         if: ${{ !cancelled() && steps.fetch.outcome == 'success' }}
@@ -90,7 +92,7 @@ jobs:
           path: packed
           retention-days: 1
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
-        if: steps.plan.outputs.rebuild == 'true'
+        if: steps.site.outcome == 'success'
         with:
           path: dist
           retention-days: 1
@@ -122,7 +124,7 @@ jobs:
 
   publish:
     needs: update
-    if: needs.update.outputs.rebuild == 'true'
+    if: needs.update.outputs.publish == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
