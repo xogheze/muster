@@ -62,7 +62,7 @@ class Collecting(unittest.TestCase):
         self.db = self.dir.name + "/m.db"
         self.cfg = copy.deepcopy(CFG)
         self.cfg["api"] = f"http://127.0.0.1:{self.srv.server_port}/api/v1/killboards"
-        self.cfg["collect"].update(seconds_between_requests=0, battles_per_run=60, keep_days=10 ** 5)
+        self.cfg["collect"].update(seconds_between_requests=0, battles_per_run=60, top_battles_per_run=30, keep_days=10 ** 5)
 
     def tearDown(self):
         self.srv.shutdown()
@@ -75,19 +75,19 @@ class Collecting(unittest.TestCase):
     def test_budget_and_no_repeats(self):
         a, b = self.run_it(1), self.run_it(2)
         self.assertEqual(a["new"], 60)
-        self.assertLessEqual(b["new"], 60)
+        self.assertLessEqual(b["new"], 30, "the second run in an hour only reads the strongest players")
         self.assertEqual(b["stored"], a["new"] + b["new"])
-        self.assertLessEqual(a["requests"], 60 + 5 + 2 + 18)
+        self.assertLessEqual(a["requests"], 60 + 5 + 2 + 60 + 45)
         one = [h[1] for h in Board.hits if "/m" in h[1]]
         self.assertEqual(len(one), len(set(one)), "a battle was downloaded twice")
         self.assertTrue(all(h[0] == "GET" and h[2].startswith("Muster") for h in Board.hits))
 
     def test_stops_when_refused(self):
         for code in (429, 403):
-            Board.hits, Board.fail = [], (code, 40)
+            Board.hits, Board.fail = [], (code, 120)
             r = self.run_it(code)
             self.assertIn(str(code), r["stopped"])
-            self.assertEqual(len(Board.hits), 41, "kept asking after being refused")
+            self.assertEqual(len(Board.hits), 121, "kept asking after being refused")
         self.assertGreater(r["stored"], 0, "battles read before the refusal were lost")
 
     def test_odd_battles_are_skipped(self):
@@ -263,6 +263,17 @@ class Safety(unittest.TestCase):
         self.assertEqual({d["w"][i] for i in rows["c"][1][::2]}, {"caller:golem", "dps:good"})
         self.assertIn("([s,c,nc,nb,sc,sb,pl,ec,eb,w])", (ROOT / "web" / "app.js").read_text())
         self.assertEqual(now(B, patch=B[-1]["at"] + 1)["rows"], [])
+
+    def test_top_fifty(self):
+        from muster.top import top
+        t = [["caller:golem", "C", 80] + [0] * 6] + [["dps:realm", f"D{i}", 80] + [0] * 6 for i in range(19)]
+        B = [dict(id=str(i), at=1_800_000_000 + i, winner=i % 2, sides=[(f"p{i % 70}", "c", 2000 + i % 70, 20), ("low", "b", 1000, -20)], cards=[t, t]) for i in range(140)]
+        d = top(B)
+        self.assertEqual((len(d["p"]), d["p"][0], "low" in d["p"]), (50, "p69", False))
+        self.assertEqual(len(d["b"]), 100)
+        # player, when, ELO before, change, style, team, rival's style, won: the page reads them in this order
+        self.assertEqual(d["b"][0], [0, 1_800_000_139, 2069, 20, "c", 0, "b", 0])
+        self.assertIn("([p,at,e,g,s,c,o,w])", (ROOT / "web" / "app.js").read_text())
 
     def test_workflow_pins_its_parts(self):
         import re
