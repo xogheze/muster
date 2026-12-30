@@ -3,16 +3,17 @@
   "contact": "",
   "players": ["Xogheze", "npx", "PacoDenboW", "Sgto. RuNNeR", "Voytodopao"],
   "collect": {
-    "battles_per_run": 200,
+    "battles_per_run": 900,
     "seconds_between_requests": 1.0,
     "top_players_per_run": 10,
-    "random_pages_per_run": 8,
+    "random_pages_per_run": 45,
     "keep_days": 21
   },
   "train": {
     "max_battles": 12000,
     "min_battles": 1500,
-    "model_versions": 60
+    "model_versions": 60,
+    "patch": 1798590522
   },
   "site": {
     "counter": "xogheze",
