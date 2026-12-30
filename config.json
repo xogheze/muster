@@ -5,7 +5,8 @@
   "collect": {
     "battles_per_run": 900,
     "seconds_between_requests": 1.0,
-    "top_players_per_run": 10,
+    "top_players": 50,
+    "top_battles_per_run": 300,
     "random_pages_per_run": 45,
     "keep_days": 21
   },
