@@ -125,7 +125,8 @@ const sl=c=>[c.n,c.s,c.c?'C':c.g||'',c.w1,c.w2,c.r,c.a?c.a.join('/'):'',...(c.st
 const RI={tank:0,support:1,dps:2,heal:3};
 let KN={};const known=()=>{KN={};for(const [n,s,c,w] of HIST[S.me]?.cards||[])KN[n+s+c]={w,m:Math.max(...Object.values(w))}};
 const seen=(c,w)=>{const k=KN[c.n+c.s+(c.c?1:0)],v=k?.w[w];return v?v+c.r-k.m:0};
-const rate=(c,r,w)=>{if((r==='caller')!==c.c)return 0;const k=seen(c,w);if(k&&(c.c||WR[w]===r))return k;if(w===c.w1||w===c.w2)return c.c||WR[w]===r?c.r:0;return c.c||!c.a||c.a[RI[r]]==null?0:c.r*(.68+.32*c.a[RI[r]]/100)};
+// what a card is worth on a weapon. Imported cards carry their aptitudes, which give the game's own number; the rest go by what battles showed
+const rate=(c,r,w)=>{if((r==='caller')!==c.c)return 0;const k=c.a?0:seen(c,w);if(k&&(c.c||WR[w]===r))return k;if(w===c.w1||w===c.w2)return c.c||WR[w]===r?c.r:0;return c.c||!c.a||c.a[RI[r]]==null?0:c.r*(.68+.32*c.a[RI[r]]/100)};
 // The game refuses a team with two Guild Masters, two Fill Alls or more than three Golems, the caller's included
 const SPN={G:'Guild Master',F:'Fill All'},golems=c=>Object.entries(c).reduce((a,[k,v])=>a+(k.endsWith(':golem')?v:0),0)<=3;
 const clash=(L,c,out)=>!!c.g&&c.g!==out?.g&&L.some(l=>l.c.g===c.g),fair=L=>new Set(L.map(l=>l.c.n)).size===L.length&&Object.keys(SPN).every(g=>L.filter(l=>l.c.g===g).length<2);
@@ -279,15 +280,20 @@ const goCard=x=>{const A=LV();if(!A.length)return S.follow?`<h3>How it is going<
  return rows.length?`<h3>How it is going</h3>${rows.join('')}`:''};
 // ---- now: what is winning today, read again every ten minutes, and the coach that speaks after every battle
 const NW={rows:null,at:0};
-async function loadNow(){try{const r=await fetch('now.json?t='+Math.floor(Date.now()/3e5));if(!r.ok)return;const d=await r.json();if(!Array.isArray(d.rows)||d.at===NW.at)return;
+// Two copies of the same file: the site's own, and the one made as soon as somebody shares battles. The newer one counts.
+const LIVEAT=['','../muster-battles/'],newest=async f=>{const L=await Promise.all(LIVEAT.map(async p=>{try{const r=await fetch(p+f+'?t='+Math.floor(Date.now()/3e5));return r.ok?await r.json():null}catch(e){return null}}));return L.filter(d=>d&&d.at>1.7e9).sort((a,b)=>b.at-a.at)[0]};
+async function loadNow(){try{const d=await newest('now.json');if(!d||!Array.isArray(d.rows)||!d.m||d.at<=NW.at)return;
  Object.assign(NW,{...d,rows:d.rows.map(([s,c,nc,nb,sc,sb,pl,ec,eb,w])=>{const comp={};for(let i=0;i<c.length;i+=2)comp[d.w[c[i]]]=c[i+1];return{s,comp,ks:Object.entries(comp),n:[nc,nb],x:[sc,sb],pl,e:[ec,eb],w}})});weave();if(S.ed==null&&!S.bt)sols()}catch(e){console.warn('now.json',e)}}
 // a team is worth the results of the teams like it, plus the player's own with that exact team
-const worth=(s,comp,id)=>{let n=[0,0],x=[0,0];for(const r of NW.rows)if(r.s===s){let m=0;for(const [k,v] of r.ks)m+=Math.min(v,comp[k]||0);const w=Math.exp((m-20)/NW.near);for(const o of [0,1]){n[o]+=w*r.n[o];x[o]+=w*r.x[o]}}
- const own=id?LV().filter(g=>idOf(g)===id):[],e=[0,1].map(o=>{const G=own.filter(g=>g.o==='cb'[o]),d=NW.gain*x[o]/(n[o]+NW.doubt);return(d*40+G.reduce((a,g)=>a+g.r-expd(g),0))/(40+G.length)});const in01=v=>Math.max(.05,Math.min(.95,.5+v));return{c:in01(e[0]),b:in01(e[1]),w:n[0]+n[1]}};
+// how much more than half a team wins against clap and against brawl, from what each weapon and each copy of it is worth
+const value=(s,comp)=>{const [F,V,B]=NW.m,q=s==='b'?2:0;return[0,1].map(o=>B[q+o]+F.reduce((a,[w,n],i)=>a+((comp[NW.w[w]]||0)>=n?V[q+o][i]:0),0))};
+const worth=(s,comp,id)=>{const base=value(s,comp),n=[0,0];for(const r of NW.rows)if(r.s===s){let m=0;for(const [k,v] of r.ks)m+=Math.min(v,comp[k]||0);const w=Math.exp((m-20)/NW.near);for(const o of [0,1])n[o]+=w*r.n[o]}
+ const own=id?LV().filter(g=>idOf(g)===id):[],e=[0,1].map(o=>{const G=own.filter(g=>g.o==='cb'[o]),d=base[o];return(d*40+G.reduce((a,g)=>a+g.r-expd(g),0))/(40+G.length)});const in01=v=>Math.max(.05,Math.min(.95,.5+v));return{c:in01(e[0]),b:in01(e[1]),w:n[0]+n[1]}};
 const mixN=()=>{const L=LV().slice(0,30);return((NW.clap!=null&&EL()>=1400?NW.clap:ENG.mix[BD()])*20+L.filter(g=>g.o==='c').length)/(20+L.length)};
 const rateNow=x=>{if(!NW.rows||!x)return x;const v=worth(x.st[0],x.comp,x.id),q=mixN();if(v.w>=8)x.now={c:v.c,b:v.b,p:q*v.c+(1-q)*v.b};return x};
-// the team the player is really using: the comp open in the draft if it changed after the last battle, else the one of the last battle
-function playing(){const g=LV()[0],D=S.dr,d=D&&D.L.length===20&&(!g||D.ch>g.at*1000)?D:null,st=d?d.style:g&&(g.st==='c'?'clap':'brawl');if(!st)return null;const T=d?d.L:g.L;
+// the team the player is really using: the comp set to play in the game. An older addon does not say which one that is, so then
+// the comp open in the draft if it changed after the last battle, else the one of the last battle
+function playing(){const g=LV()[0],D=S.dr,d=D?.play?D.play:D&&D.L.length===20&&(!g||D.ch>g.at*1000)?D:null,st=d?d.style:g&&(g.st==='c'?'clap':'brawl');if(!st)return null;const T=d?d.L:g.L;
  const L=T.map(([n,q,w])=>{const c=S.col.filter(z=>z.n===n&&!!z.c===(q==='caller')).sort((a,b)=>(b.s===st[0])-(a.s===st[0])||rate(b,q,w)-rate(a,q,w))[0]||{n,s:st[0],c:q==='caller',w1:w,w2:'',r:75,a:null,m:''};return{k:q+':'+w,c,r:rate(c,q,w)||c.r}});
  if(L.filter(l=>l.k.startsWith('caller:')).length!==1||L.some(l=>!l.k.split(':')[1]))return null;const x=mk(st,L);x.play=true;x.draft=!!d;x.tag='Playing now';return rateNow(x)}
 // the best team of today that these cards can field, keeping as many of the current seats as possible
@@ -326,9 +332,9 @@ function coach(){const P=S.play,v=verdict();if(!P||!v)return'';const o=going(P.i
  return`<div class="co${v.change?' chg':''}"><div><span class="lv"><i></i>Live</span><h3>${v.t}</h3><p>${v.p}</p>${v.change&&v.ch<=6?`<p>${dif(P,K)}</p>`:''}${S.alt?.now&&P.now&&S.alt.now.p>=P.now.p+.04&&!v.change?`<p>Your ${S.alt.st} cards could field a team that is doing about ${Math.round(100*(S.alt.now.p-P.now.p))} points better today. Press ${S.alt.st==='clap'?'Clap':'Brawl'} above to see it.</p>`:''}${v.go&&S.sols.includes(K)&&S.sols[S.si]!==K?`<button class="btn${v.change?' go':''}" data-p="${S.sols.indexOf(K)}">See ${v.change?'the new team':'that team'}</button>`:''}</div>
  <div>${lastBattle()||'<p>Play a ranked battle and it will be explained here within a minute.</p>'}${pips()}<p class="s">${o.n?`This team is ${wld(o)}. `:''}${A.length?`${signed(e)} ELO over your last ${A.length}.`:''}</p></div>
  ${h.length||u?`<div>${h.length?`<h4>What repeats</h4><ul class="gr">${h.map(t=>`<li>${t}</li>`).join('')}</ul>`:''}${u}</div>`:''}</div>`}
-const liveText=x=>{const n=x.now,P=S.play;if(!n)return'<p class="s">Too few teams like this one to say how good it is.</p>';return`<p class="s">From real battles of teams like it in the last day and a half, against rivals of your own ELO.</p>${x.pick&&P?`<p>${P.now?`${pc(n.p)} against ${pc(P.now.p)} for the team you are playing. `:''}To field it: ${dif(P,x)}</p>`:''}`};
+const liveText=x=>{const n=x.now,P=S.play;if(!n)return'<p class="s">Too few teams like this one to say how good it is.</p>';return`<p class="s">From what each weapon has won since the last patch, against strong rivals of the last hours. Newest battle: ${ago(NW.at)}.</p>${x.pick&&P?`<p>${P.now?`${pc(n.p)} against ${pc(P.now.p)} for the team you are playing. `:''}To field it: ${dif(P,x)}</p>`:''}`};
 // the tabs above the team: what is being played, what to play, and the rest
-function weave(){if(S.ed!=null||S.bt)return;const was=S.sols[S.si]?.tag,P0=playing(),P=S.play=P0?.st===S.bs?P0:null,raw=(S.raw||[]).filter(x=>x.st===S.bs);let K=bestNow(S.bs,P);if(K&&P&&K.id===P.id)K=null;S.pick0=K;
+function weave(){if(S.ed!=null||S.bt)return;const was=S.sols[S.si]?.tag,P0=playing(),P=S.play=P0?.st===S.bs?P0:null,raw=(S.raw||[]).filter(x=>x.st===S.bs);let K=bestNow(S.bs,P);if(K&&P&&(K.id===P.id||K.now&&P.now&&K.now.p<P.now.p+.005))K=null;S.pick0=K;
  S.alt=P&&!S.hand?bestNow(S.bs==='clap'?'brawl':'clap',null):null;raw.forEach(rateNow);const seen=new Set([P?.id,K?.id]),rest=raw.filter(x=>!seen.has(x.id)&&(!NW.rows||!P&&!K||x.won||x.h||/^(My edit|Scout comp)$/.test(x.tag)));
  S.sols=[P,K,...rest].filter(Boolean);S.si=Math.max(0,S.sols.findIndex(x=>x.tag===was))}
 // a new battle or another comp in the draft: show it at once, in its own style unless the player is looking at the other one
@@ -431,7 +437,7 @@ const TP={B:[],at:0,saw:0,live:0};
 const TH=3600,mates=(a,b)=>{let m=0;for(const k in a)m+=Math.min(a[k],b[k]||0);return m};
 const okTop=b=>{if(!b||typeof b.n!=='string'||!b.n||b.n.length>40||!Number.isFinite(b.at)||!/^[cb]$/.test(b.s)||!/^[cb]$/.test(b.o)||!b.c||typeof b.c!=='object')return null;const c={};let n=0;for(const [k,v] of Object.entries(b.c).slice(0,20))if(/^(caller|tank|support|dps|heal):[a-z0-9_]{1,40}$/.test(k)&&Number.isInteger(v)&&v>0){c[k]=v;n+=v}return n===20?{n:word(b.n,40),at:Math.round(b.at),e:num(b.e,0,9999),d:Math.max(-999,Math.min(999,Math.round(+b.d)||0)),s:b.s,o:b.o,r:b.r===1?1:b.r===0?0:.5,c,l:b.l?1:0}:null};
 function addTop(L){const m=new Map(TP.B.map(b=>[b.n+'|'+b.at,b]));let k=0;for(const x of L){const b=okTop(x);if(b&&!m.has(b.n+'|'+b.at)){m.set(b.n+'|'+b.at,b);k++}}if(!k)return 0;const t=Date.now()/1000-36*TH,all=[...m.values()].sort((a,b)=>b.at-a.at);TP.at=all[0].at;TP.B=all.filter((b,i)=>b.at>t||i<200).slice(0,3000);return k}
-async function loadTop(){try{const r=await fetch('top.json?t='+Math.floor(Date.now()/3e5));if(!r.ok)return;const d=await r.json(),C=d.c.map(k=>{const c={};for(let i=0;i<k.length;i+=2)c[d.w[k[i]]]=k[i+1];return c});TP.saw=Math.max(TP.saw,d.at);if(addTop(d.b.map(([p,at,e,g,s,c,o,w])=>({n:d.p[p],at,e,d:g,s,o,r:w,c:C[c]}))))topView()}catch(e){console.warn('top.json',e)}}
+async function loadTop(){try{const d=await newest('top.json');if(!d)return;const C=d.c.map(k=>{const c={};for(let i=0;i<k.length;i+=2)c[d.w[k[i]]]=k[i+1];return c});TP.saw=Math.max(TP.saw,d.at);if(addTop(d.b.map(([p,at,e,g,s,c,o,w])=>({n:d.p[p],at,e,d:g,s,o,r:w,c:C[c]}))))topView()}catch(e){console.warn('top.json',e)}}
 const keepTop=()=>{try{localStorage.setItem('musterTop',JSON.stringify(TP.B.filter(b=>b.l).slice(0,700)))}catch(e){}};
 try{addTop(JSON.parse(localStorage.getItem('musterTop')||'[]'))}catch(e){}
 const roster=()=>{const m=new Map();for(const b of TP.B){if(!m.has(b.n))m.set(b.n,{n:b.n,elo:b.e+b.d,L:[]});m.get(b.n).L.push(b)}return[...m.values()].sort((a,b)=>b.elo-a.elo).slice(0,50)};
@@ -478,7 +484,7 @@ if(parent!==window){const me=n=>typeof n==='string'&&n&&n.toLowerCase()===(S.me|
  const size=()=>{if(PAR&&document.body.classList.contains('mini'))say(PAR,{type:'muster-size',h:Math.ceil($('mini').getBoundingClientRect().height),n:MN})};tellMini=n=>{MN=n;size()};new ResizeObserver(size).observe($('mini'));
  addEventListener('message',async e=>{const d=e.data;if(e.source!==parent||!e.origin.startsWith('chrome-extension://')||!d)return;PAR={source:e.source,origin:e.origin};
  if(d.type==='muster-mini'){document.body.classList.toggle('mini',!!d.on);$('mini').hidden=!d.on;mini();return}
- if(d.type==='muster-draft'){if(!Array.isArray(d.L))return;S.dr={name:word(d.name,30)||'Your comp',style:d.style==='brawl'?'brawl':'clap',L:d.L.slice(0,20).filter(c=>Array.isArray(c)&&c.length===3&&c.every(v=>typeof v==='string'&&v.length<41)&&/^(caller|tank|support|dps|heal)$/.test(c[1])&&/^[a-z0-9_]{1,40}$/.test(c[2])),ch:0};const k=same(S.dr.L.map(c=>c.join(':'))),o=S.dk;S.dr.ch=S.dch=o==null?0:o!==k?Date.now():S.dch||0;S.dk=k;if(o!==k)fresh1();else mini();return}
+ if(d.type==='muster-draft'){if(!Array.isArray(d.L))return;const tidy=d=>({name:word(d.name,30)||'Your comp',style:d.style==='brawl'?'brawl':'clap',L:(Array.isArray(d.L)?d.L:[]).slice(0,20).filter(c=>Array.isArray(c)&&c.length===3&&c.every(v=>typeof v==='string'&&v.length<41)&&/^(caller|tank|support|dps|heal)$/.test(c[1])&&/^[a-z0-9_]{1,40}$/.test(c[2]))}),pl=d.play&&typeof d.play==='object'?tidy(d.play):null;S.dr={...tidy(d),play:pl?.L.length===20?pl:null,ch:0};const k=same([...S.dr.L,...(S.dr.play?.L||[])].map(c=>c.join(':'))),o=S.dk;S.dr.ch=S.dch=o==null?0:o!==k?Date.now():S.dch||0;S.dk=k;if(o!==k)fresh1();else mini();return}
  if(d.type==='muster-hello'){if(!me(d.name)){if(!S.me&&typeof d.name==='string'){const n=await fetchPlayer(d.name).catch(()=>null);if(n)be(n,false)}if(!me(d.name))return}
   const first=!S.follow;S.follow=true;const L=LV(),o=L[0]&&going(idOf(L[0]));if(first)fresh1();autoTest();say(e,{type:'muster-seen',ids:(d.v>=2?L.filter((g,i)=>g.x||i>=20):L).map(g=>g.id),from:Date.now()/1000-2*86400,record:o?wld(o):'',good:!o||o.n<5?0:o.z>=1?1:o.z<=-1?-1:0});return}
  if(d.type==='muster-battles'){if(!me(d.name)||!Array.isArray(d.battles))return;const was=LV().length,live=liveOk([...LV(),...d.battles.slice(0,50)]);S.all[pk()]={col:null,elo:0,log:[],...S.all[pk()],live,at:S.all[pk()]?.at||1};if(live[0]&&S.all[pk()].elo)S.all[pk()].elo=num(live[0].elo+live[0].d,1,4000);local();
