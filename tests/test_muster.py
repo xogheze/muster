@@ -284,17 +284,28 @@ class Safety(unittest.TestCase):
                 self.assertEqual((out / "battle.wasm").read_bytes() + (out / "battle-data.json").read_bytes(), b"oldold")
 
     def test_results_of_the_hour(self):
-        from muster.now import now, GAIN, DOUBT
-        t = lambda w: [["caller:golem", "C", 80] + [0] * 6] + [["dps:" + w, f"D{i}", 80] + [0] * 6 for i in range(19)]
-        B = [dict(id=str(i), at=1_800_000_000 + i, winner=0, sides=[(f"a{i}", "c", 1600, 0), (f"b{i}", "b", 1600, 0)], cards=[t("good"), t("bad")]) for i in range(80)]
+        from muster.now import now, worth
+        kit = lambda *w: [["caller:golem", "C", 80] + [0] * 6] + [["dps:" + w[i % len(w)], f"D{i}", 80] + [0] * 6 for i in range(19)]
+        rng, B = random.Random(1), []
+        for i in range(900):  # clap wins with "good" four times in five, and "popular" is on most teams without helping
+            good, st = rng.random() < .5, rng.randint(0, 1)
+            mine = kit("good" if good else "bad", *(["popular"] if rng.random() < .8 else ["rare"]))
+            sides = [(f"a{i}", "c", 1600, 0), (f"b{i}", "cb"[st], 1600, 0)]
+            B.append(dict(id=str(i), at=1_800_000_000 + i, winner=int(rng.random() > (.8 if good else .3)), sides=sides, cards=[mine, kit("other")]))
         d = now(B)
-        rows = {r[0]: r for r in d["rows"]}
+        W, M = {w: i for i, w in enumerate(d["w"])}, d["m"]
+        names = [[d["w"][i], n] for i, n in M[0]]
+        go = lambda *w: worth([names, M[1], M[2]], "c", {k: sum(c[0] == k for c in kit(*w)) for k in {c[0] for c in kit(*w)}})
+        self.assertGreater(go("good", "rare")[1] - go("bad", "rare")[1], .2)
+        self.assertLess(abs(go("good", "rare")[1] - go("good", "popular")[1]), .1, "a weapon is praised for being common")
+        r = next(r for r in d["rows"] if r[0] == "c")
+        comp = {d["w"][r[1][i]]: r[1][i + 1] for i in range(0, len(r[1]), 2)}
         # style, weapons, battles vs clap, vs brawl, extra wins vs clap, vs brawl, players, value vs clap, vs brawl, weight: the page reads them in this order
-        self.assertEqual(rows["c"][2:7], [0, 80, 0, 40, 80])
-        self.assertEqual(rows["b"][2:7], [80, 0, -40, 0, 80])
-        self.assertAlmostEqual(rows["c"][8], round(GAIN * 40 / (80 + DOUBT), 3), 3)
-        self.assertEqual({d["w"][i] for i in rows["c"][1][::2]}, {"caller:golem", "dps:good"})
+        for q, v in zip(r[7:9], worth([names, M[1], M[2]], "c", comp)):
+            self.assertAlmostEqual(q, v, 2)
         self.assertIn("([s,c,nc,nb,sc,sb,pl,ec,eb,w])", (ROOT / "web" / "app.js").read_text())
+        few = now(B[:50])
+        self.assertIsNone(few["m"])
         self.assertEqual(now(B, patch=B[-1]["at"] + 1)["rows"], [])
 
     def test_top_fifty(self):
