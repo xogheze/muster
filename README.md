@@ -1,9 +1,11 @@
 # Muster
 
 Finds the best Pack Ta Small team in the cards you own, from public ranked battles. The site updates itself: a
-small sample of new battles every hour, a retrained model and a fresh site once a day.
+small sample of new battles and a fresh site every hour, and a retrained model once a day.
 
-Muster only reads the public battleboard. It never plays, clicks or signs in for anyone.
+Muster learns from the battles its players share: the addon reads each player's own battles and nobody else's. The
+battleboard asks for a sign-in since 30 December 2026, so reading it directly is off (`battleboard` in `config.json`).
+Muster never plays, clicks or signs in for anyone.
 
 ## Before you switch it on
 
@@ -30,6 +32,7 @@ happens, open the Actions tab and enable the workflow again.
 |---|---|---|
 | Collect | `muster/collect.py` | Followed players first, then a random mix of ladder players and everyone else |
 | Store | `muster/store.py` | One SQLite file, kept on the `data` branch. Battles older than 21 days are dropped |
+| Now | `muster/now.py` | What is winning in the last day and a half. The live coach reads it from `now.json` |
 | Train | `muster/model.py` | Fits the win model, tests it on players it has not seen, and grades yesterday's model on today's battles |
 | Scout | `muster/scout.py` | Trends, weapon values and comps nobody has played |
 | Publish | `muster/site.py` | Writes `dist/`: the pages in `web/` plus the data, and one small file per player |

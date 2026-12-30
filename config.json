@@ -2,7 +2,9 @@
   "api": "https://bb.packtasmall.fr/api/v1/killboards",
   "contact": "",
   "players": ["Xogheze", "npx", "PacoDenboW", "Sgto. RuNNeR", "Voytodopao"],
+  "shared": "shared/battles",
   "collect": {
+    "battleboard": false,
     "battles_per_run": 900,
     "seconds_between_requests": 1.0,
     "top_players": 50,
