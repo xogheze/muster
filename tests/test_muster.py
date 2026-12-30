@@ -22,6 +22,9 @@ def public(i, b):
     return dict(match=f"m{i}", playedAt=at * 1000 + 123, mode="ranked", winner=None if w < 0 else w, players=pl, cards=cs, elo=[[s[2], 20] for s in sides])
 
 
+ROLES = {"caller", "tank", "heal", "support", "dps"}
+
+
 class Board(http.server.BaseHTTPRequestHandler):
     battles, fail, hits = [], None, []
 
@@ -154,6 +157,12 @@ class Building(unittest.TestCase):
             self.assertTrue({c[0] for c in p["hist"]["cards"]} <= have, f.name)
             self.assertTrue(all(n == n.upper() and len(n) <= 24 for n in have), f.name)
 
+    def test_counter_opens_one_address_only(self):
+        page = (self.dist / "index.html").read_text()
+        code = self.cfg["site"]["counter"]
+        self.assertIn(f"img-src 'self' data: https://{code}.goatcounter.com/count; font-src 'self'; connect-src 'self';", page)
+        self.assertIn("script-src 'self' 'wasm-unsafe-eval';", page)
+
     def test_numbers_match_the_battles(self):
         n = "Xogheze"
         st = Store(self.dir.name + "/m.db")
@@ -188,10 +197,72 @@ class Safety(unittest.TestCase):
 
     def test_page_only_runs_its_own_code(self):
         page = (ROOT / "web" / "index.html").read_text()
-        self.assertIn("script-src 'self';", page)
+        self.assertIn("script-src 'self' 'wasm-unsafe-eval';", page)
         self.assertNotRegex(page, r"<script(?![^>]*src=)")
         self.assertNotRegex(page, r"\son\w+=")
         self.assertNotRegex(page, r"(src|href)=\"(https?:)?//(?!bb\.packtasmall\.fr)")
+
+    def test_rival_teams_are_complete_and_nameless(self):
+        R = json.loads((ROOT / "web" / "rivals.json").read_text())
+        for s in "cb":
+            self.assertGreater(len(R[s]), 40)
+            for ambience, cards in R[s]:
+                self.assertTrue(0 <= ambience <= 100 and len(cards) == 20 and [c[0] for c in cards].count("caller") == 1)
+                for role, weapon, own, w1, w2, rating, stats, fill, stars, gear in cards:
+                    self.assertTrue(role in ROLES and own in ROLES | {"pierce"} and 40 <= rating <= 99 and len(stats) == len(fill) == 4)
+                    for w in (weapon, w1, w2, *gear.values()):
+                        self.assertRegex(w, r"^[a-zA-Z0-9_]*$")
+
+    def test_links_between_cards(self):
+        text = site.links((ROOT / "web" / "battle-data.json").read_bytes())
+        L = json.loads(text[len("const LINKS="):-2])
+        self.assertGreater(len(L), 60)
+        self.assertTrue({True, False} == {t["up"] for t in L})
+        for t in L:
+            self.assertTrue(t["p"] and t["i"] > 0 and t["max"] >= 1 and t["c"] in ("once", "per-carrier", "per-tag", "flip"))
+            for n in t["p"] + t["keys"]:
+                self.assertRegex(n, r"^[a-z0-9]+$")
+
+    def test_engine_only_calculates(self):
+        from muster import engine
+        good = (ROOT / "web" / "battle.wasm").read_bytes()
+        engine.inspect(good)
+        wants = good[:8] + b"\x02\x07\x01\x01a\x01b\x00\x00" + good[8:]
+        for bad in (b"<html>", good[:5000], good[:8], wants):
+            with self.assertRaises((ValueError, IndexError)):
+                engine.inspect(bad)
+
+    def test_engine_update(self):
+        from muster import engine
+        wasm, data = (ROOT / "web" / "battle.wasm").read_bytes(), (ROOT / "web" / "battle-data.json").read_bytes()
+        site_files = {"/": b'<script src="/assets/index-AAAAAAAA.js">', "/assets/index-AAAAAAAA.js": b'import("./demo-BBBBBBBB.js")', "/assets/demo-BBBBBBBB.js": b'from"./client-CCCCCCCC.js"',
+                      "/assets/client-CCCCCCCC.js": b'from"./data-DDDDDDDD.js";`/assets/pts_web-EEEEEEEE.wasm`', "/assets/data-DDDDDDDD.js": b"`/assets/data-FFFFFFFF.json`",
+                      "/assets/pts_web-EEEEEEEE.wasm": wasm + b"\x00\x02\x01x", "/assets/data-FFFFFFFF.json": data}
+        with tempfile.TemporaryDirectory() as d:
+            out = pathlib.Path(d)
+            put = lambda: ((out / "battle.wasm").write_bytes(b"old"), (out / "battle-data.json").write_bytes(b"old"))
+            run = lambda f: engine.refresh(out, get=f.__getitem__, pause=0, log=lambda *a: None)
+            put()
+            self.assertTrue(run(site_files))
+            self.assertEqual((out / "battle.wasm").read_bytes(), site_files["/assets/pts_web-EEEEEEEE.wasm"])
+            for k, v in (("/", b"<h1>maintenance</h1>"), ("/assets/pts_web-EEEEEEEE.wasm", b"<html>"), ("/assets/data-FFFFFFFF.json", b"{}"), ("/assets/data-FFFFFFFF.json", b"<html>")):
+                put()
+                self.assertFalse(run({**site_files, k: v}))
+                self.assertEqual((out / "battle.wasm").read_bytes() + (out / "battle-data.json").read_bytes(), b"oldold")
+
+    def test_results_of_the_hour(self):
+        from muster.now import now, GAIN, DOUBT
+        t = lambda w: [["caller:golem", "C", 80] + [0] * 6] + [["dps:" + w, f"D{i}", 80] + [0] * 6 for i in range(19)]
+        B = [dict(id=str(i), at=1_800_000_000 + i, winner=0, sides=[(f"a{i}", "c", 1600, 0), (f"b{i}", "b", 1600, 0)], cards=[t("good"), t("bad")]) for i in range(80)]
+        d = now(B)
+        rows = {r[0]: r for r in d["rows"]}
+        # style, weapons, battles vs clap, vs brawl, extra wins vs clap, vs brawl, players, value vs clap, vs brawl, weight: the page reads them in this order
+        self.assertEqual(rows["c"][2:7], [0, 80, 0, 40, 80])
+        self.assertEqual(rows["b"][2:7], [80, 0, -40, 0, 80])
+        self.assertAlmostEqual(rows["c"][8], round(GAIN * 40 / (80 + DOUBT), 3), 3)
+        self.assertEqual({d["w"][i] for i in rows["c"][1][::2]}, {"caller:golem", "dps:good"})
+        self.assertIn("([s,c,nc,nb,sc,sb,pl,ec,eb,w])", (ROOT / "web" / "app.js").read_text())
+        self.assertEqual(now(B, patch=B[-1]["at"] + 1)["rows"], [])
 
     def test_workflow_pins_its_parts(self):
         import re
