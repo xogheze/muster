@@ -174,6 +174,19 @@ class Building(unittest.TestCase):
 
 
 class Safety(unittest.TestCase):
+    def test_special_cards_are_marked(self):
+        b = public(0, RAW["B"][-1])
+        mine = [c for c in b["cards"] if c["side"] == 0 and c["role"] != "caller"][:3]
+        for c, kind in zip(mine, ("guildmaster", "fillall", "goat")):
+            c["id"] = "someone-" + kind
+        got = parse(b)
+        self.assertEqual([k for _, _, k in got["special"]], ["G", "F"])
+        st = Store(":memory:")
+        st.add(got)
+        me = b["players"][0]["name"]
+        rows = [l.split("|") for l in site.history(me, list(st.battles()), {"c": {}, "b": {}}, [], st.specials()[me])["cards"].split("\n")]
+        self.assertEqual({r[2]: r[0] for r in rows if r[2] in "GF" and r[2]}, {"G": site.card_name(mine[0]["name"]), "F": site.card_name(mine[1]["name"])})
+
     def test_bad_values_are_refused(self):
         ok = public(0, RAW["B"][0])
         self.assertIsNotNone(parse(ok))
