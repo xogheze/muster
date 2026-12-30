@@ -8,7 +8,12 @@ const ask=(w,m)=>new Promise(ok=>{const id=++ids;wait.set(id,ok);w.postMessage({
 const rivals=async()=>{if(!R){const r=await fetch('rivals.json'+V);if(!r.ok)throw Error('rivals');R=await r.json()}return R};
 // The browser has no copy of the battle maps, and without their obstacles brawl wins too often. The gap was measured on real battles.
 const fair=(p,n,st,o)=>{const q=(p*n+1)/(n+2);return st===o?q:sg(lg(q)+(st==='c'?1:-1)*R.brawlEdge)};
-const score=(t,share)=>{const c=t.c[1]?fair(t.c[0]/t.c[1],t.c[1],t.st,'c'):.5,b=t.b[1]?fair(t.b[0]/t.b[1],t.b[1],t.st,'b'):.5;return{c,b,p:share*c+(1-share)*b,n:t.c[1]+t.b[1]}};
+// Clap callers: in 4,200 real battles of 30 December HOJ beat Golem by 17 points against clap and tied against brawl.
+// The simulator agrees on who is better against clap but makes the gap half as big, and is too hard on HOJ against brawl.
+const caller=(p,t,o)=>{const w=t.st==='c'&&t.cards.find(c=>c[0]==='caller')?.[1],k=o==='c'?.17:.33;return w==='hoj'?sg(lg(p)+k):w==='golem'?sg(lg(p)-k):p};
+// The simulator is one opinion and the model learned from real battles is the other. While the simulator is older than the game, it counts for a third.
+const blend=(p,q)=>{if(!(q>0&&q<1))return p;const k=typeof ENGINE_TODAY==='undefined'?1/3:.6;return sg(k*lg(p)+(1-k)*lg(q))};
+const score=(t,share)=>{const c=blend(t.c[1]?caller(fair(t.c[0]/t.c[1],t.c[1],t.st,'c'),t,'c'):.5,t.prior?.c),b=blend(t.b[1]?caller(fair(t.b[0]/t.b[1],t.b[1],t.st,'b'),t,'b'):.5,t.prior?.b);return{c,b,p:share*c+(1-share)*b,n:t.c[1]+t.b[1]}};
 // teams: [{st,cards,gear,keep}]. rounds: [[battles per team, teams kept after it], ...]. Every team meets the same rivals.
 async function test(teams,share,rounds,tick,few){stop();const me=run;await rivals();start(few);
  let live=teams.map((t,i)=>({...t,i,c:[0,0],b:[0,0],bad:0})),k=0,done=0,lost=0;const all=live;
