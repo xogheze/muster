@@ -1,4 +1,4 @@
-"""python -m muster collect | build | refresh   (see README.md)"""
+"""python -m muster collect | build | refresh | live   (see README.md)"""
 import argparse, json, pathlib, time
 from .store import Store
 
@@ -56,9 +56,25 @@ def refresh(cfg, db, state, out, now=None, log=print):
     site.write(cfg, ROOT, out, battles, D, old["engine"], old["check"], old["scout"], old["live"], old["trained"], now, json.loads((ROOT / "seed" / "cards.json").read_text()), log, specials)
 
 
+def live(cfg, db, out, log=print):
+    """Only the two files that say what is winning now, for the repository that holds the shared battles. Takes seconds."""
+    from .now import now
+    from .site import js
+    from .top import top
+    st = Store(db)
+    battles = list(st.battles(cfg["train"]["max_battles"] * 2))
+    st.close()
+    out, patch = pathlib.Path(out), cfg["train"].get("patch", 0)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "now.json").write_text(js(now(battles, patch)))
+    (out / "top.json").write_text(js(top(battles, patch, cfg["collect"].get("top_players", 50))))
+    (out / "index.html").write_text("<!DOCTYPE html><title>Muster battles</title><p>Battles shared by the players of <a href=\"../muster/\">Muster</a>.</p>")
+    log(f"live files from {len(battles)} battles")
+
+
 def main():
     a = argparse.ArgumentParser(prog="muster")
-    a.add_argument("job", choices=["collect", "build", "refresh", "seed"])
+    a.add_argument("job", choices=["collect", "build", "refresh", "seed", "live"])
     a.add_argument("--db", default="state/muster.db")
     a.add_argument("--state", default="state")
     a.add_argument("--out", default="dist")
@@ -79,6 +95,10 @@ def main():
         r = collect(cfg, a.db) if cfg["collect"]["battleboard"] else dict(stopped=None)
         if r["stopped"]:  # the site can still be built from the battles already stored
             print(f"::warning::Collecting stopped early: {r['stopped']}")
+    if a.job == "live":
+        from .collect import join
+        join(cfg, a.db, cfg["shared"])
+        live(cfg, a.db, a.out)
     if a.job in ("build", "refresh"):
         (build if a.job == "build" else refresh)(cfg, a.db, a.state, a.out)
         from . import engine
