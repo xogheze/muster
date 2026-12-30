@@ -1,10 +1,11 @@
 """Read a small sample of new public ranked battles from the battleboard.
 
 The game plays far more battles than Muster needs, so this never tries to copy them all. Each run takes the
-latest battles of the players Muster follows, some from the top of the ladder, and a random sample of the rest,
-up to a fixed budget, one request at a time. It only ever sends GET requests."""
+latest battles of the players Muster follows and of the fifty strongest. About once an hour it adds a random sample
+of the rest. There is a fixed budget, one request at a time, and it only ever sends GET requests."""
 import http.client, json, random, re, time, unicodedata, urllib.error, urllib.parse, urllib.request
 from .store import Store
+from .top import HOURS, strongest
 
 
 class Stop(Exception):
@@ -115,34 +116,36 @@ def collect(cfg, path, rng=None, sleep=time.sleep, log=print):
     api, st = Api(cfg["api"], cfg.get("contact", ""), c["seconds_between_requests"], sleep), Store(path)
     todo, got, bad, stopped = [], 0, 0, None
 
-    def queue(page):
+    def queue(page, todo=todo):
         for b in page.get("battles", []):
             if not any(p.get("bot") for p in b.get("players", [])) and b["match"] not in seen and not st.has(b["match"]):
                 seen.add(b["match"])
                 todo.append(b["match"])
-    seen = set()
+                when[b["match"]] = b.get("playedAt") or 0
+    seen, when, full = set(), {}, time.time() - st.note("sample") > 50 * 60
     try:
         for name in cfg["players"]:
             queue(api.battles(name))
-        followed = len(todo)
-        top = api.ladder()
-        first = api.battles()
-        queue_later = [first]
-        # the part of the list that covers the last hour or so
-        per, total = first.get("per") or 20, first.get("total") or 0
-        t = [b["playedAt"] for b in first.get("battles", [])]
-        hour = min(max(1, total // per), int(3.6e6 / max(1, (t[0] - t[-1]) if len(t) > 1 else 3.6e6)) + 1)
-        for name in rng.sample(top, min(len(top), c["top_players_per_run"])):
-            queue(api.battles(name))
-        for pg in rng.sample(range(1, hour + 1), min(hour, c["random_pages_per_run"])):
-            queue_later.append(api.battles(page=pg))
-        for pg in queue_later:
-            queue(pg)
-        # followed players first; the rest in random order, so ladder players cannot use up the whole budget
-        rest = todo[followed:]
-        rng.shuffle(rest)
-        todo[followed:] = rest
-        for bid in todo[:c["battles_per_run"]]:
+        # the strongest fifty: the ten the battleboard lists and whoever else has the most ELO in the stored battles
+        best, rest = [], []
+        for name in list(dict.fromkeys(api.ladder() + strongest(st.latest(time.time() - HOURS * 3600), c["top_players"])))[:c["top_players"] + 10]:
+            queue(api.battles(name), best)
+        best.sort(key=lambda b: -when[b])
+        budget = c["top_battles_per_run"]
+        if full:
+            budget = c["battles_per_run"]
+            first = api.battles()
+            # the part of the list that covers the last hour or so
+            per, total = first.get("per") or 20, first.get("total") or 0
+            t = [b["playedAt"] for b in first.get("battles", [])]
+            hour = min(max(1, total // per), int(3.6e6 / max(1, (t[0] - t[-1]) if len(t) > 1 else 3.6e6)) + 1)
+            queue(first, rest)
+            for pg in rng.sample(range(1, hour + 1), min(hour, c["random_pages_per_run"])):
+                queue(api.battles(page=pg), rest)
+            rng.shuffle(rest)
+            best = best[:max(c["top_battles_per_run"], budget - len(todo) - len(rest))]
+        todo += best + rest
+        for bid in todo[:budget]:
             b = parse(api.battle(bid) or {})
             if b:
                 st.add(b)
@@ -152,6 +155,8 @@ def collect(cfg, path, rng=None, sleep=time.sleep, log=print):
                 bad += 1
             if (got + bad) % 25 == 0:
                 st.db.commit()
+        if full:
+            st.note("sample", time.time())
     except Stop as e:
         stopped = str(e)
     old = st.prune(c["keep_days"])

@@ -224,6 +224,8 @@ def write(cfg, root, out, battles, D, engine, checks, sc, live, trained, now, se
     (out / "links.js").write_text(links((root / "web" / "battle-data.json").read_bytes()))
     from .now import now as current
     (out / "now.json").write_text(js(current(battles, cfg["train"].get("patch", 0))))
+    from .top import top
+    (out / "top.json").write_text(js(top(battles, cfg["train"].get("patch", 0), cfg["collect"].get("top_players", 50))))
     battle = {"brawl_edge": 1.1, **cfg.get("battle", {})}
     (out / "rivals.json").write_text(js({**json.loads((root / "web" / "rivals.json").read_text()), "brawlEdge": battle["brawl_edge"]}))
     v = str(int(now))
