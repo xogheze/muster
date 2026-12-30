@@ -207,7 +207,7 @@ def write(cfg, root, out, battles, D, engine, checks, sc, live, trained, now, se
         for q in (0, 1):
             by[b["sides"][q][0]].append(b)
     mine = [p for p in cfg["players"] if p in by]
-    rest = sorted((p for p in by if p not in mine and len(by[p]) >= cfg["site"]["min_battles_for_player_page"]), key=lambda p: -len(by[p]))[:cfg["site"]["max_player_pages"]]
+    rest = sorted((p for p in by if p not in mine and not p.startswith("Rival ") and len(by[p]) >= cfg["site"]["min_battles_for_player_page"]), key=lambda p: -len(by[p]))[:cfg["site"]["max_player_pages"]]
     index = []
     for p in mine + rest:
         f = root / "seed" / "collections" / (slug(p) + ".txt")

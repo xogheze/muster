@@ -3,7 +3,7 @@
 The game plays far more battles than Muster needs, so this never tries to copy them all. Each run takes the
 latest battles of the players Muster follows and of the fifty strongest. About once an hour it adds a random sample
 of the rest. There is a fixed budget, one request at a time, and it only ever sends GET requests."""
-import http.client, json, random, re, time, unicodedata, urllib.error, urllib.parse, urllib.request
+import http.client, json, pathlib, random, re, time, unicodedata, urllib.error, urllib.parse, urllib.request
 from .store import Store
 from .top import HOURS, strongest
 
@@ -113,6 +113,35 @@ def parse(m, now=None):
         return dict(id=m["match"], at=at, winner=w if w in (0, 1) else -1, sides=sides, cards=cards, special=special)
     except (KeyError, TypeError, IndexError, ValueError, AttributeError, OverflowError):
         return None
+
+
+def join(cfg, path, folder, log=print):
+    """Add the battles players shared: files with their own battles, written by the addon. Each battle goes through the same
+    checks as one read from the battleboard, and a file that is not right never stops the rest."""
+    st, new, bad = Store(path), 0, 0
+    old = time.time() - cfg["collect"]["keep_days"] * 86400
+    for f in sorted(pathlib.Path(folder).glob("*.json")):
+        try:
+            if f.is_symlink() or f.stat().st_size > MAX_BYTES:
+                raise ValueError("not a usable file")
+            L = json.loads(f.read_bytes())["battles"]
+            if not isinstance(L, list):
+                raise ValueError("no list of battles")
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):
+            bad += 1
+            continue
+        for m in L[:2000]:
+            b = parse(m) if isinstance(m, dict) else None
+            if not b:
+                bad += 1
+            elif b["at"] > old and not st.has(b["id"]):
+                st.add(b)
+                new += 1
+    st.prune(cfg["collect"]["keep_days"])
+    n = st.count()
+    st.close()
+    log(f"{new} shared battles added, {bad} not usable, {n} stored")
+    return dict(new=new, bad=bad, stored=n)
 
 
 def collect(cfg, path, rng=None, sleep=time.sleep, log=print):

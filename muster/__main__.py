@@ -73,8 +73,10 @@ def main():
         for f in sorted((ROOT / "seed").glob("extra-*.json.gz")):
             load(f, a.db, f.name[6:-8])
     if a.job == "collect":
-        from .collect import collect
-        r = collect(cfg, a.db)
+        from .collect import collect, join
+        join(cfg, a.db, cfg["shared"])
+        # the battleboard asks for a sign-in since 30 December 2026: leave this off unless its owners say otherwise
+        r = collect(cfg, a.db) if cfg["collect"]["battleboard"] else dict(stopped=None)
         if r["stopped"]:  # the site can still be built from the battles already stored
             print(f"::warning::Collecting stopped early: {r['stopped']}")
     if a.job in ("build", "refresh"):
