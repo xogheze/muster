@@ -1,4 +1,4 @@
-"""python -m muster collect | build   (see README.md)"""
+"""python -m muster collect | build | refresh   (see README.md)"""
 import argparse, json, pathlib, time
 from .store import Store
 
@@ -43,9 +43,20 @@ def build(cfg, db, state, out, now=None, log=print):
     return why
 
 
+def refresh(cfg, db, state, out, now=None, log=print):
+    """The site again with the newest battles and the model it already has. Takes about a minute, so it can run every hour."""
+    from . import model, site
+    now, old = now or time.time(), json.loads((pathlib.Path(state) / "model.json").read_text())
+    st = Store(db)
+    battles = list(st.battles())
+    st.close()
+    D = model.Data(battles[-cfg["train"]["max_battles"]:])
+    site.write(cfg, ROOT, out, battles, D, old["engine"], old["check"], old["scout"], old["live"], old["trained"], now, json.loads((ROOT / "seed" / "cards.json").read_text()), log)
+
+
 def main():
     a = argparse.ArgumentParser(prog="muster")
-    a.add_argument("job", choices=["collect", "build", "seed"])
+    a.add_argument("job", choices=["collect", "build", "refresh", "seed"])
     a.add_argument("--db", default="state/muster.db")
     a.add_argument("--state", default="state")
     a.add_argument("--out", default="dist")
@@ -64,10 +75,10 @@ def main():
         r = collect(cfg, a.db)
         if r["stopped"]:  # the site can still be built from the battles already stored
             print(f"::warning::Collecting stopped early: {r['stopped']}")
-    if a.job == "build":
-        build(cfg, a.db, a.state, a.out)
-        from .engine import refresh
-        refresh(a.out)
+    if a.job in ("build", "refresh"):
+        (build if a.job == "build" else refresh)(cfg, a.db, a.state, a.out)
+        from . import engine
+        engine.refresh(a.out)
 
 
 if __name__ == "__main__":
