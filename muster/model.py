@@ -41,8 +41,9 @@ def fit(X, y, L, sw=None, prior=None, start=None):
 
 class Model:
     """Feature layout per style: weapon counts, first/second/third copy flags, formation flags, average rating."""
-    def __init__(self, D, versions=60, seed=7):
-        self.D, self.nd = D, versions
+    def __init__(self, D, versions=60, seed=7, patch=0):
+        """patch: when the game last changed. Battles from before it count half."""
+        self.D, self.nd, self.patch = D, versions, patch
         cnt, fc = {s: collections.Counter() for s in "cb"}, {s: collections.Counter() for s in "cb"}
         for r in D.dec:
             for s in (0, 1):
@@ -81,19 +82,24 @@ class Model:
         L = np.r_[.01, 1, 1.7 * self.lam("c"), 1.7 * self.lam("b")] if name == "cb" else np.r_[1, (2.5 if name == "cc" else 1) * self.lam(name[0])]
         return np.array(X), np.array(y), L, np.array(pl)
 
+    def age(self, name):
+        """How much each battle of a matchup counts, in the order of its table."""
+        same = lambda r: (r["st"][0] + r["st"][1]) in ((name, "bc") if name == "cb" else (name,))
+        return np.array([1. if r["at"] >= self.patch else .5 for r in self.D.dec if same(r)])
+
     def train(self):
         for name in ("cc", "bb", "cb"):
             X, y, L, pl = self.table(name)
-            w, n, dr = fit(X, y, L), len(y), []
+            old = self.age(name)
+            w, n, dr = fit(X, y, L, old), old.sum(), []
             for _ in range(self.nd):
                 u = self.rng.exponential(1, len(self.D.P))
-                sw = u[pl[:, 0]] * u[pl[:, 1]]
+                sw = u[pl[:, 0]] * u[pl[:, 1]] * old
                 p0 = self.rng.normal(0, 1 / np.sqrt(L))
                 p0[:2 if name == "cb" else 1] = 0
                 dr.append(fit(X, y, L, sw * n / sw.sum(), p0, w))
             dr = np.array(dr)
-            # clap mirrors carry little signal, so their effects are halved
-            self.M[name] = np.vstack([w, dr + w - dr.mean(0)]) * (.5 if name == "cc" else 1)
+            self.M[name] = np.vstack([w, dr + w - dr.mean(0)])
         return self
 
     def check(self, folds=8, seeds=2):
@@ -128,6 +134,7 @@ class Model:
         pool = [{"c": [], "b": []} for _ in BANDS[:-1]]
         mix = np.zeros((len(pool), 2))
         nr = len(D.dec)
+        patched = sum(r["at"] >= self.patch for r in D.dec) >= 1000
         # newest battles first, so opponents are what people play now
         for i in np.argsort([-r["at"] for r in D.dec]) if nr else []:
             r = D.dec[i]
@@ -135,7 +142,8 @@ class Model:
                 g, st = max(0, int(np.searchsorted(BANDS, r["e"][s], "right")) - 1), r["st"][s]
                 if r["name"][s] in skip:
                     continue
-                mix[g][st == "b"] += 1
+                if not patched or r["at"] >= self.patch:  # how often each style shows up changed with the patch
+                    mix[g][int(st == "b")] += 1
                 w, L = r["t"][s][0], pool[g][st]
                 if len(L) < (120 if st == "c" else 90) and all(k in self.K[st] for k in np.nonzero(w)[0]):
                     L.append("".join(CODE[self.K[st].index(k)] * int(w[k]) for k in np.nonzero(w)[0]) + str(round(r["t"][s][2], 1)))
@@ -151,7 +159,7 @@ class Model:
         for s in "cb":
             for i in self.K[s]:
                 v = [r["t"][q_][0][i] for r in D.dec for q_ in (0, 1) if r["st"][q_] == s]
-                cap[s][i] = max([k for k in range(1, 7) if sum(z >= k for z in v) >= max(12, .0015 * len(v))] or [1])
+                cap[s][i] = max([k for k in range(1, 7) if sum(z >= k for z in v) >= max(12, .01 * len(v))] or [1])
         self.cap = cap
         return {"cap": {s: [cap[s][i] for i in self.K[s]] for s in "cb"}, "k": {s: [D.W[i] for i in self.K[s]] for s in "cb"},
                 "f": {s: ["-".join(map(str, f)) for f in self.F[s]] for s in "cb"}, "mu": {s: self.mu[s].round(4).tolist() for s in "cb"},

@@ -22,7 +22,7 @@ def build(cfg, db, state, out, now=None, log=print):
         if g["n"]:
             live = dict(n=live["n"] + g["n"], hit=live["hit"] + round(g["acc"] * g["n"]))
             log(f"live check: {g['acc']:.3f} of {g['n']} new battles called right")
-    M = model.Model(D, cfg["train"]["model_versions"])
+    M = model.Model(D, cfg["train"]["model_versions"], patch=cfg["train"].get("patch", 0))
     checks = M.check()
     why = model.problem(checks, old and old["check"], len(D.dec), cfg["train"]["min_battles"])
     log("check:", {k: (v["n"], round(v["acc"], 3)) for k, v in checks.items()})
@@ -55,6 +55,10 @@ def main():
     if a.job == "seed" or not pathlib.Path(a.db).exists():
         from .seed import load
         load(ROOT / "seed" / "battles.json.gz", a.db)
+    if a.job == "collect":  # sets gathered by hand, such as the first hours of a patch
+        from .seed import load
+        for f in sorted((ROOT / "seed").glob("extra-*.json.gz")):
+            load(f, a.db, f.name[6:-8])
     if a.job == "collect":
         from .collect import collect
         r = collect(cfg, a.db)

@@ -92,6 +92,7 @@ def refresh(out, get=get, pause=1.0, log=print):
     same = (out / "battle.wasm").read_bytes() == w and (out / "battle-data.json").read_bytes() == d
     (out / "battle.wasm").write_bytes(w)
     (out / "battle-data.json").write_bytes(d)
-    (out / "links.js").write_text(friends)
+    # the page warns that the simulator is old unless this run could read today's
+    (out / "links.js").write_text(friends + "const ENGINE_TODAY=1;\n")
     log("engine: " + ("the stored copy is up to date" if same else "updated to the one the game uses today"))
     return not same
