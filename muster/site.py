@@ -78,7 +78,7 @@ def per_card(battles, keep):
     return out, rows[:keep], sum(c[1] for c in C.values()) // 40
 
 
-def history(name, B, weapon_role, fixed):
+def history(name, B, weapon_role, fixed, special=None):
     """Everything the page needs about one player, from that player's battles (oldest first)."""
     cards, L, elo, recs, own = {}, {}, [], {k: [0, 0, 0] for k in ("cc", "cb", "bc", "bb")}, []
     for b in B:
@@ -115,10 +115,10 @@ def history(name, B, weapon_role, fixed):
     squad = dict(style=STY[cur["st"]], n=len(own), now=last, peak=max(elo), **{k: wld(v) for k, v in recs.items()}, cur=wld([cur["c"][i] + cur["b"][i] for i in range(3)]),
                  l10=wld([ten.count(i) for i in range(3)]), pts=pts if len(pts) > 1 else pts * 2,
                  cards=";".join(f"{RL[c[0].split(':')[0]]} {card_name(c[1])}|{c[0].split(':')[1]}|{c[2]}" for c in new), note=note)
-    return dict(name=name, squad=squad, hist=hist, cards=roster(cards, weapon_role, fixed))
+    return dict(name=name, squad=squad, hist=hist, cards=roster(cards, weapon_role, fixed, special))
 
 
-def roster(cards, weapon_role, fixed):
+def roster(cards, weapon_role, fixed, special=None):
     """Card lines for the simulator. A card plays its own weapons at full rating; any other weapon shows its aptitude for that role."""
     out = {}
     for l in fixed:
@@ -141,6 +141,10 @@ def roster(cards, weapon_role, fixed):
                 old[6] = "/".join(apt)
         else:
             out[(n, st, call)] = [n, st, "C" if call else "", own[0], own[1] if len(own) > 1 else "", str(r), "/".join(apt) if any(apt) else ""]
+    kind = {card_name(c): k for c, k in (special or {}).items()}
+    for (n, _, call), v in out.items():
+        if not call and n in kind:
+            v[2] = kind[n]
     return "\n".join("|".join(v) for v in out.values())
 
 
@@ -180,7 +184,7 @@ def links(engine_data):
     return f"const LINKS={js(out)};\n"
 
 
-def write(cfg, root, out, battles, D, engine, checks, sc, live, trained, now, seed_cards, log=print):
+def write(cfg, root, out, battles, D, engine, checks, sc, live, trained, now, seed_cards, log=print, specials=None):
     root, out = pathlib.Path(root), pathlib.Path(out)
     if out.exists():
         shutil.rmtree(out)
@@ -207,7 +211,7 @@ def write(cfg, root, out, battles, D, engine, checks, sc, live, trained, now, se
     index = []
     for p in mine + rest:
         f = root / "seed" / "collections" / (slug(p) + ".txt")
-        h = history(p, by[p], weapon_role, f.read_text().strip().split("\n") if f.exists() else [])
+        h = history(p, by[p], weapon_role, f.read_text().strip().split("\n") if f.exists() else [], (specials or {}).get(p))
         index.append([p, slug(p)])
         (out / "p" / (slug(p) + ".json")).write_text(js(h))
     last = dt.datetime.fromtimestamp(max(b["at"] for b in battles), tz)

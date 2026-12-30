@@ -93,10 +93,14 @@ def parse(m, now=None):
         pl = sorted(m["players"], key=lambda p: p["side"])
         if [p["side"] for p in pl] != [0, 1] or any(p.get("bot") for p in pl) or m.get("mode") != "ranked":
             return None
-        cards = [[], []]
+        cards, special = [[], []], []
+        kinds = {"guildmaster": "G", "fillall": "F"}
         for c in m["cards"]:
             if c["role"] not in ROLES or not re.fullmatch(r"[a-z0-9_]{1,40}", c["weapon"]) or c["side"] not in (0, 1):
                 return None
+            kind = kinds.get(str(c.get("id", "")).rsplit("-", 1)[-1])
+            if kind:
+                special.append((text(pl[c["side"]]["name"]), text(c["name"]), kind))
             cards[c["side"]].append([f"{c['role']}:{c['weapon']}", text(c["name"]), number(c["rating"], 1, 150)] +
                                     [number(c.get(k) or 0, 0, 10 ** 8) for k in ("damage", "healing", "shielding", "reduced", "kills", "deaths")])
         if any(len(s) != 20 or sum(c[0].startswith("caller:") for c in s) != 1 for s in cards):
@@ -106,7 +110,7 @@ def parse(m, now=None):
         if not re.fullmatch(r"[A-Za-z0-9-]{1,64}", m["match"]) or m["match"].startswith("seed-"):
             return None
         at, w = number(m["playedAt"] / 1000, 1.7e9, (now or time.time()) + 3600), m.get("winner")
-        return dict(id=m["match"], at=at, winner=w if w in (0, 1) else -1, sides=sides, cards=cards)
+        return dict(id=m["match"], at=at, winner=w if w in (0, 1) else -1, sides=sides, cards=cards, special=special)
     except (KeyError, TypeError, IndexError, ValueError, AttributeError, OverflowError):
         return None
 

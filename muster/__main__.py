@@ -11,6 +11,7 @@ def build(cfg, db, state, out, now=None, log=print):
     state.mkdir(parents=True, exist_ok=True)
     st = Store(db)
     battles = list(st.battles())
+    specials = st.specials()
     st.close()
     D = model.Data(battles[-cfg["train"]["max_battles"]:])
     f = state / "model.json"
@@ -39,7 +40,7 @@ def build(cfg, db, state, out, now=None, log=print):
         engine, trained = M.export(skip=set(cfg["players"])), int(now)
         sc = scout.scout(M, cfg, max(b["at"] for b in battles), log)
         f.write_text(json.dumps(dict(built=int(now), engine=engine, scout=sc, check=checks, trained=trained, live=live, central=M.central())))
-    site.write(cfg, ROOT, out, battles, D, engine, checks, sc, live, trained, now, json.loads((ROOT / "seed" / "cards.json").read_text()), log)
+    site.write(cfg, ROOT, out, battles, D, engine, checks, sc, live, trained, now, json.loads((ROOT / "seed" / "cards.json").read_text()), log, specials)
     return why
 
 
@@ -49,9 +50,10 @@ def refresh(cfg, db, state, out, now=None, log=print):
     now, old = now or time.time(), json.loads((pathlib.Path(state) / "model.json").read_text())
     st = Store(db)
     battles = list(st.battles())
+    specials = st.specials()
     st.close()
     D = model.Data(battles[-cfg["train"]["max_battles"]:])
-    site.write(cfg, ROOT, out, battles, D, old["engine"], old["check"], old["scout"], old["live"], old["trained"], now, json.loads((ROOT / "seed" / "cards.json").read_text()), log)
+    site.write(cfg, ROOT, out, battles, D, old["engine"], old["check"], old["scout"], old["live"], old["trained"], now, json.loads((ROOT / "seed" / "cards.json").read_text()), log, specials)
 
 
 def main():

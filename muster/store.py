@@ -11,6 +11,7 @@ CREATE INDEX IF NOT EXISTS battle_at ON battle(at);
 CREATE INDEX IF NOT EXISTS battle_p0 ON battle(p0);
 CREATE INDEX IF NOT EXISTS battle_p1 ON battle(p1);
 CREATE TABLE IF NOT EXISTS note(k TEXT PRIMARY KEY, v INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS special(player TEXT NOT NULL, card TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(player, card));
 CREATE TABLE IF NOT EXISTS skipped(id TEXT PRIMARY KEY, at INTEGER NOT NULL);
 """
 
@@ -31,8 +32,10 @@ class Store:
     def add(self, b):
         """b: id, at (seconds), winner (0, 1 or -1 for a draw), sides [(name, 'c'|'b', elo before, delta)] * 2,
         cards [[role:weapon, card, rating, damage, healing, shielding, reduced, kills, deaths] * 20] * 2.
-        The last six are None when unknown."""
+        The last six are None when unknown.
+        special, when given: (player, card, 'G' Guild Master or 'F' Fill All). The game allows one of each in a team."""
         (n0, s0, e0, d0), (n1, s1, e1, d1) = b["sides"]
+        self.db.executemany("INSERT OR REPLACE INTO special VALUES(?,?,?)", b.get("special", []))
         if not b["id"].startswith("seed-"):  # the starting battles have no public id, so match them by time and players
             self.db.execute("DELETE FROM battle WHERE id LIKE 'seed-%' AND at BETWEEN ? AND ? AND p0=? AND p1=?", (b["at"] - 1, b["at"] + 1, n0, n1))
         self.db.execute("INSERT OR IGNORE INTO battle VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -44,6 +47,13 @@ class Store:
             self.db.execute("INSERT OR REPLACE INTO note VALUES(?,?)", (k, int(v)))
         r = self.db.execute("SELECT v FROM note WHERE k=?", (k,)).fetchone()
         return r[0] if r else 0
+
+    def specials(self):
+        """player -> {card: kind}"""
+        out = {}
+        for p, c, k in self.db.execute("SELECT player, card, kind FROM special"):
+            out.setdefault(p, {})[c] = k
+        return out
 
     def latest(self, since):
         """name -> (ELO after the last battle, when) for everyone seen since then"""
