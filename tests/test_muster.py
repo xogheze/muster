@@ -3,7 +3,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from muster import model, site
 from muster.__main__ import build
-from muster.collect import collect, parse
+from muster.collect import collect, join, parse
 from muster.store import Store
 
 RAW = json.loads(gzip.open(ROOT / "seed" / "battles.json.gz").read())
@@ -89,6 +89,26 @@ class Collecting(unittest.TestCase):
             self.assertIn(str(code), r["stopped"])
             self.assertEqual(len(Board.hits), 121, "kept asking after being refused")
         self.assertGreater(r["stored"], 0, "battles read before the refusal were lost")
+
+    def test_shared_battles_join_once(self):
+        d = pathlib.Path(self.dir.name) / "shared"
+        d.mkdir()
+        go = lambda: join(self.cfg, self.db, d, log=lambda *a: None)
+        self.assertEqual(go()["new"], 0)
+        good = Board.battles[:5]
+        (d / "a.json").write_text(json.dumps(dict(v=1, battles=good)))
+        (d / "b.json").write_text(json.dumps(dict(v=1, battles=good[3:] + Board.battles[5:7] + [dict(good[0], match="z", cards=[]), 7, None])))
+        for name, body in (("c.json", "{"), ("d.json", "[]"), ("e.json", '{"battles": 3}'), ("f.json", "[" * 100000)):
+            (d / name).write_text(body)
+        r = go()
+        self.assertEqual((r["new"], r["stored"]), (7, 7))
+        self.assertEqual(go()["new"], 0)
+        self.assertEqual(Board.hits, [], "joining shared battles must not touch the battleboard")
+        self.cfg["collect"]["keep_days"] = 1
+        self.assertEqual((go()["new"], go()["stored"]), (0, 0), "battles past their time must not come back from old files")
+
+    def test_battleboard_stays_closed(self):
+        self.assertIs(CFG["collect"]["battleboard"], False)
 
     def test_odd_battles_are_skipped(self):
         ok = Board.battles[0]
